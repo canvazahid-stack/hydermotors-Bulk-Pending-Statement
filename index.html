@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hyder Motors - Complete Statement</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap');
+    body { background: #f0f4f8; font-family: 'Poppins', sans-serif; padding: 40px 20px; text-align: center; }
+    .card { max-width: 450px; margin: auto; background: white; padding: 35px; border-radius: 15px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); border-top: 6px solid #0b74e6; }
+    .upload-zone { border: 2px dashed #0b74e6; padding: 25px; border-radius: 12px; cursor: pointer; background: #f9fbff; margin-bottom: 20px; display: block; }
+    .btn-main { background: #0b74e6; color: white; border: none; padding: 14px 20px; border-radius: 8px; font-weight: 700; width: 100%; cursor: pointer; transition: 0.3s; }
+    .btn-main:hover { background: #095fcc; }
+    
+    #report-container { position: absolute; left: -9999px; top: 0; width: 850px; background: white; }
+    .report-wrap { padding: 40px; color: #333; line-height: 1.4; text-align: left; }
+    .top-header { text-align: center; position: relative; padding-bottom: 12px; margin-bottom: 20px; border-bottom: 2px solid #0b74e6; }
+    .company-h1 { font-size: 34px; font-weight: 800; color: #0b74e6; margin: 0; }
+    .sub-h2 { font-size: 18px; font-weight: 700; margin: 5px 0; }
+    .addr-p { font-size: 12px; color: #666; margin: 0; }
+    .banner-h3 { text-align: center; font-size: 24px; font-weight: 800; text-transform: uppercase; margin: 25px 0 5px; }
+    .interest-p { text-align: center; font-size: 13px; color: #555; margin-bottom: 25px; }
+    .flex-info { display: flex; justify-content: space-between; font-size: 16px; font-weight: 700; margin-bottom: 15px; }
+    .blue { color: #0b74e6; }
+    
+    .grid-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { background: #0b74e6; color: white; padding: 8px 10px; text-align: left; border: 1px solid #0b74e6; }
+    td { padding: 6px 10px; border: 1px solid #ddd; font-weight: 600; color: #111; }
+    .lbl { background: #f8fbff; width: 62%; }
+    .val { text-align: right; }
+    .red { color: #ef4444; }
+    .footer-text { text-align: center; margin-top: 60px; border-top: 1px dashed #cbd5e1; padding-top: 15px; font-size: 13px; color: #64748b; font-style: italic; }
+  </style>
+</head>
+<body>
+
+<div class="card">
+  <h2 style="color:#0b74e6">Hyder Motors</h2>
+  <p style="font-size:12px; color:#666">Customer Bulk Pending Statement</p>
+  <label for="file" class="upload-zone">
+    <div id="info">📁 Select Excel File</div>
+    <input type="file" id="file" accept=".xlsx, .xls" />
+  </label>
+  <button id="dlBtn" class="btn-main">📊 Generate & Download All</button>
+  <div id="status" style="margin-top:15px; font-weight:600; color:#0b74e6"></div>
+</div>
+
+<div id="report-container"></div>
+
+<script>
+  let dataSet = [];
+  const fmt = (n) => isFinite(n) ? Number(n).toLocaleString('en-BD', {minimumFractionDigits:2, maximumFractionDigits:2}) : '0.00';
+  const fDate = (d) => d ? new Date(d).toLocaleDateString('en-GB') : '—';
+
+  document.getElementById('file').onchange = (e) => {
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array', cellDates: true });
+      dataSet = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 }).slice(1);
+      if(dataSet.length > 0) {
+        document.getElementById('info').innerText = e.target.files[0].name;
+        document.getElementById('status').innerText = dataSet.length + " Customers Found.";
+      }
+    };
+    reader.readAsArrayBuffer(e.target.files[0]);
+  };
+
+  function buildHTML(row) {
+    const [name, id, price, dp, rate, months, sDate, paid] = row;
+    
+    // Core Calculations
+    const loan = price - dp;
+    const monthlyRate = (rate / 100) / 12;
+    const totalInt = loan * monthlyRate * months;
+    const totalCost = dp + loan + totalInt;
+    const emi = (loan + totalInt) / months;
+
+    // Time Calculations
+    const start = new Date(sDate);
+    const today = new Date();
+    let monthsPassed = 0;
+    if(start <= today) {
+        const diffDays = (today - start) / (1000 * 60 * 60 * 24);
+        monthsPassed = Math.min(months, Math.floor(diffDays / 30) + (diffDays % 30 >= 1 ? 1 : 0));
+    }
+
+    // Installment Stats (Based on your Sample Logic)
+    const paidInstCount = emi > 0 ? Math.floor(Math.max(0, paid - dp) / emi) : 0;
+    const dueInstCount = Math.max(0, monthsPassed - paidInstCount);
+    const remainMonths = Math.max(0, months - monthsPassed);
+
+    // Outstanding Stats
+    const payableNow = dp + (monthsPassed * emi);
+    const pending = Math.max(0, payableNow - paid);
+    const outBal = Math.max(0, totalCost - paid);
+
+    return `
+      <div class="report-wrap">
+        <div class="top-header">
+          <div class="company-h1">HYDER MOTORS</div>
+          <div class="sub-h2">Alliance Consortium Ltd,.</div>
+          <div class="addr-p">76-77, Nawabpur Tower, 198-202 Nawabpur Road, Dhaka-1100, Bangladesh</div>
+        </div>
+        <div class="banner-h3">CUSTOMER OUTSTANDING STATEMENT</div>
+        <div class="interest-p">Interest Rate: ${rate}% Annual</div>
+        <div class="flex-info">
+          <div>Customer Name: <span class="blue">${name}</span></div>
+          <div>Customer ID: <span class="blue">${id}</span></div>
+        </div>
+        <div class="grid-wrap">
+          <table>
+            <thead><tr><th colspan="2">Input Details</th></tr></thead>
+            <tbody>
+              <tr><td class="lbl">Price</td><td class="val">${fmt(price)}</td></tr>
+              <tr><td class="lbl">Down Payment</td><td class="val">${fmt(dp)}</td></tr>
+              <tr><td class="lbl">Number of Installments</td><td class="val">${months} Months</td></tr>
+              <tr><td class="lbl">Installment Start Date</td><td class="val">${fDate(sDate)}</td></tr>
+              <tr><td class="lbl">Total Paid Amount</td><td class="val">${fmt(paid)}</td></tr>
+            </tbody>
+          </table>
+          <table>
+            <thead><tr><th colspan="2">Outstanding Statement</th></tr></thead>
+            <tbody>
+              <tr><td class="lbl">Loan Amount</td><td class="val">${fmt(loan)}</td></tr>
+              <tr><td class="lbl">Monthly Installment (EMI)</td><td class="val">${fmt(emi)}</td></tr>
+              <tr><td class="lbl">Total Flat Interest</td><td class="val">${fmt(totalInt)}</td></tr>
+              <tr><td class="lbl">Total Price (with Interest)</td><td class="val">${fmt(totalCost)}</td></tr>
+              <tr><td class="lbl">Months Passed</td><td class="val">${monthsPassed} Months</td></tr>
+              <tr><td class="lbl">Paid Installments</td><td class="val">${paidInstCount} (Total)</td></tr>
+              <tr><td class="lbl">Due Installments</td><td class="val">${dueInstCount} (Pending)</td></tr>
+              <tr><td class="lbl">Remaining Months</td><td class="val">${remainMonths} Months</td></tr>
+              <tr><td class="lbl">Total Payable (till now)</td><td class="val">${fmt(payableNow)}</td></tr>
+              <tr><td class="lbl">Total Paid Amount</td><td class="val">${fmt(paid)}</td></tr>
+              <tr><td class="lbl">Pending Due Amount</td><td class="val red">${fmt(pending)}</td></tr>
+              <tr><td class="lbl">Total Outstanding Balance</td><td class="val red">${fmt(outBal)}</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="footer-text">* This is a system-generated document and does not require a physical signature.</div>
+        <div style="text-align:right; font-size:11px; color:#999; margin-top:10px;">Printed on: ${new Date().toLocaleString('en-BD')}</div>
+      </div>`;
+  }
+
+  document.getElementById('dlBtn').onclick = async function() {
+    if(dataSet.length === 0) return alert("Please upload Excel first!");
+    const btn = this;
+    const status = document.getElementById('status');
+    const container = document.getElementById('report-container');
+    btn.disabled = true;
+
+    for (let i = 0; i < dataSet.length; i++) {
+      if(!dataSet[i][0]) continue;
+      status.innerText = `Processing: ${i+1}/${dataSet.length}`;
+      
+      container.innerHTML = buildHTML(dataSet[i]);
+      
+      const canvas = await html2canvas(container, { scale: 3, useCORS: true, backgroundColor: "#ffffff" });
+      const imgData = canvas.toDataURL('image/jpeg', 1.0);
+      
+      const pdf = new jspdf.jsPDF('p', 'mm', 'a4');
+      const pWidth = pdf.internal.pageSize.getWidth();
+      const pHeight = (canvas.height * pWidth) / canvas.width;
+      
+      pdf.addImage(imgData, 'JPEG', 0, 0, pWidth, pHeight);
+      pdf.save(`Statement_${dataSet[i][0]}_${dataSet[i][1]}.pdf`);
+      
+      container.innerHTML = ''; 
+      await new Promise(r => setTimeout(r, 1200)); 
+    }
+    status.innerText = "All Statements Successfully Downloaded!";
+    btn.disabled = false;
+  };
+</script>
+</body>
+</html>
